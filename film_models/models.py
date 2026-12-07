@@ -9,7 +9,8 @@ from spektrafilm.utils.spectral_upsampling import (rgb_to_raw_hanatos2025, compu
                                                    HANATOS2025_NO_ADAPTATION)
 from spektrafilm.model.illuminants import standard_illuminant
 
-PROF = '/home/user/andreavolpato/agx-emulsion/src/spektrafilm/data/profiles/'
+import os, spektrafilm
+PROF = os.path.join(os.path.dirname(spektrafilm.__file__), 'data', 'profiles') + os.sep
 WL = np.arange(380, 781, 5.0)
 DWG = "DaVinci Wide Gamut"
 
