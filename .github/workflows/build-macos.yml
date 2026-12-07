@@ -25,11 +25,13 @@ jobs:
       - name: Ad-hoc sign the bundle
         run: codesign --force --deep --sign - build/FilmFeeling.ofx.bundle
 
-      - name: Export LUTs (colour look only)
+      - name: Export LUTs (colour look only, four contrast levels)
         run: |
           mkdir -p dist/LUTs
-          build/make_lut dwg      "dist/LUTs/FilmFeeling_DWG-DI_to_Rec709.cube"
-          build/make_lut log3g10  "dist/LUTs/FilmFeeling_Log3G10-RWG_to_Rec709.cube"
+          for c in 1.0 1.2 1.4 1.6; do
+            build/make_lut dwg     "dist/LUTs/FilmFeeling_v3_DWG-DI_to_Rec709_contrast$c.cube"    0 4 1 $c
+            build/make_lut log3g10 "dist/LUTs/FilmFeeling_v3_Log3G10-RWG_to_Rec709_contrast$c.cube" 0 4 1 $c
+          done
 
       - name: Package
         run: |

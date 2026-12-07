@@ -96,6 +96,7 @@ struct Params {
     float exposure   = 0.0f;   // stops
     float blackLevel = 0.04f;  // output code value for scene black (0.04 = 4% on the waveform)
     float strength   = 1.0f;   // 0 = tone curve only, 1 = full colour look
+    float contrast   = 1.2f;   // scales stops around grey: 1.0 = base curve, 1.2 = 20% steeper
 };
 
 // Tone: output level for each stop of exposure relative to 18% grey, in % of the waveform at
@@ -109,10 +110,10 @@ static const float TONE_PCT[TONE_N]   = {4.0f, 4.2f, 4.5f, 5.0f, 6.0f, 8.0f, 12.
                                          51.5f, 63.0f, 71.5f, 78.0f, 82.5f, 85.5f, 87.5f, 89.0f, 90.5f, 92.0f};
 
 // Code value (0..1) before the black-level pedestal, for scene-linear x.
-static inline float tone_code(float x)
+static inline float tone_code(float x, float contrast = 1.0f)
 {
     if (x <= 0.0f) return 0.0f;
-    const float st = std::log2(x / 0.18f);
+    const float st = contrast * std::log2(x / 0.18f);   // contrast pivots on grey
     auto g = [](int i) { return (TONE_PCT[i] - 4.0f) / 96.0f; };
     if (st <= TONE_STOPS[0]) return 0.0f;
     if (st >= TONE_STOPS[TONE_N - 1]) return g(TONE_N - 1);
@@ -135,7 +136,7 @@ static inline float tone_code(float x)
 
 // Per channel on purpose: bright colours drift toward white the way film highlights do.
 // Returns display-linear (gamma 2.4 decoded) so the colour look can work in OkLab.
-static inline float tone(float x) { return std::pow(tone_code(x), 2.4f); }
+static inline float tone(float x, float contrast = 1.0f) { return std::pow(tone_code(x, contrast), 2.4f); }
 
 // Hue window: 1 at the centre, 0 at +-halfWidth (degrees), smooth in between.
 static inline float hue_window(float h, float centre, float halfWidth)
@@ -218,7 +219,7 @@ static inline Vec3 scene_linear(Vec3 di, const Params& p)
 // Step 2: scene-linear Rec.709 -> display Rec.709 gamma 2.4 code values. Grain is added after.
 static inline Vec3 render(Vec3 scene, const Params& p)
 {
-    Vec3 disp = {tone(scene.x), tone(scene.y), tone(scene.z)};
+    Vec3 disp = {tone(scene.x, p.contrast), tone(scene.y, p.contrast), tone(scene.z, p.contrast)};
     Vec3 lab = colour_look(lin709_to_oklab(disp), p.strength);
     // Output gamut: compress instead of clipping. Distance 1 (a channel at zero) is only reached
     // by colours far outside Rec.709, so saturated colours roll off smoothly and the look

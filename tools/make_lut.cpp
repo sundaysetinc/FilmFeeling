@@ -1,5 +1,5 @@
 // make_lut: export the FilmFeeling colour look (no halation, no grain) as a 65-point .cube LUT.
-// usage: make_lut <input: dwg | log3g10> <out.cube> [exposure blackLevel%% strength]
+// usage: make_lut <input: dwg | log3g10> <out.cube> [exposure blackLevel%% strength contrast]
 //   dwg     : DaVinci Wide Gamut / DaVinci Intermediate input (use after a CST in Resolve)
 //   log3g10 : RED Log3G10 / REDWideGamutRGB input (camera / monitor LUT for R3D)
 // Output is always Rec.709 gamma 2.4.
@@ -20,21 +20,22 @@ static const float RWG_TO_DWG[9] = {1.046183501f, -0.082175325f, 0.035991824f,
 
 int main(int argc, char** argv)
 {
-    if (argc < 3) { std::fprintf(stderr, "usage: make_lut dwg|log3g10 out.cube [exposure black%% strength]\n"); return 1; }
+    if (argc < 3) { std::fprintf(stderr, "usage: make_lut dwg|log3g10 out.cube [exposure black%% strength contrast]\n"); return 1; }
     const bool red = std::strcmp(argv[1], "log3g10") == 0;
     if (!red && std::strcmp(argv[1], "dwg") != 0) { std::fprintf(stderr, "input must be dwg or log3g10\n"); return 1; }
     ff::Params p;
     if (argc > 3) p.exposure = float(std::atof(argv[3]));
     if (argc > 4) p.blackLevel = float(std::atof(argv[4])) / 100.0f;
     if (argc > 5) p.strength = float(std::atof(argv[5]));
+    if (argc > 6) p.contrast = float(std::atof(argv[6]));
 
     FILE* f = std::fopen(argv[2], "w");
     if (!f) { std::perror(argv[2]); return 1; }
     const int N = 65;
-    std::fprintf(f, "TITLE \"FilmFeeling %s to Rec.709\"\n", red ? "Log3G10/RWG" : "DWG/DI");
-    std::fprintf(f, "# exposure %.2f, black level %.1f%%, strength %.2f. Colour look only: no halation or grain.\n",
-                 p.exposure, p.blackLevel * 100, p.strength);
-    std::fprintf(f, "LUT_3D_SIZE %d\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n", N);
+    std::fprintf(f, "TITLE \"FilmFeeling %s to Rec.709, contrast %.2f\"\n", red ? "Log3G10/RWG" : "DWG/DI", p.contrast);
+    std::fprintf(f, "# exposure %.2f, black level %.1f%%, strength %.2f, contrast %.2f. Colour look only: no halation or grain.\n",
+                 p.exposure, p.blackLevel * 100, p.strength, p.contrast);
+    std::fprintf(f, "LUT_3D_SIZE %d\n", N);
     for (int b = 0; b < N; b++)
         for (int g = 0; g < N; g++)
             for (int r = 0; r < N; r++) {       // red varies fastest

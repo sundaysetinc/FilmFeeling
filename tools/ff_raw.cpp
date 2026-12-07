@@ -1,5 +1,5 @@
 // ff_raw: apply the FilmFeeling look to a raw float image (for previews and tests).
-// usage: ff_raw W H [exposure blackLevel strength halation grain grainSize frame] < in.f32 > out.f32
+// usage: ff_raw W H [exposure blackLevel strength halation grain grainSize frame contrast] < in.f32 > out.f32
 // in : W*H*3 floats, DaVinci Wide Gamut / DaVinci Intermediate
 // out: W*H*3 floats, Rec.709 gamma 2.4 code values
 #include <cstdio>
@@ -17,6 +17,7 @@ int main(int argc, char** argv)
     ff::HalationParams hp; hp.amount = arg(6, 0);
     ff::GrainParams gp; gp.amount = arg(7, 0); gp.size = arg(8, 1.5f);
     uint32_t frame = uint32_t(arg(9, 0));
+    p.contrast = arg(10, 1.2f);
 
     size_t n = size_t(w) * h * 3;
     std::vector<float> img(n);

@@ -30,6 +30,7 @@ YRGB with the CST node yourself.
 | Control | What it does |
 |---|---|
 | Exposure | Exposure into the look, in stops |
+| Contrast | Steepness of the tone curve around grey. Default 1.2 |
 | Black Level | Output level of scene black, in % of the waveform. Default 4% |
 | Look Strength | 0 = tone curve only, 1 = full colour look |
 | Halation, Halation Radius | Red-orange glow around bright sources. Not in the LUTs |

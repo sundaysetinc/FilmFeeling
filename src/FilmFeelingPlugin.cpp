@@ -22,6 +22,7 @@ namespace {
 const char* kExposure = "exposure";
 const char* kBlack = "blackLevel";
 const char* kStrength = "strength";
+const char* kContrast = "contrast";
 const char* kHalation = "halation";
 const char* kHalRadius = "halationRadius";
 const char* kGrain = "grain";
@@ -51,6 +52,7 @@ public:
         exposure_ = fetchDoubleParam(kExposure);
         black_ = fetchDoubleParam(kBlack);
         strength_ = fetchDoubleParam(kStrength);
+        contrast_ = fetchDoubleParam(kContrast);
         halation_ = fetchDoubleParam(kHalation);
         halRadius_ = fetchDoubleParam(kHalRadius);
         grain_ = fetchDoubleParam(kGrain);
@@ -72,6 +74,7 @@ public:
         p.exposure = float(exposure_->getValueAtTime(t));
         p.blackLevel = float(black_->getValueAtTime(t)) / 100.0f;
         p.strength = float(strength_->getValueAtTime(t));
+        p.contrast = float(contrast_->getValueAtTime(t));
         ff::HalationParams hp;
         hp.amount = float(halation_->getValueAtTime(t));
         hp.radius = float(halRadius_->getValueAtTime(t)) / 1000.0f;
@@ -123,7 +126,7 @@ public:
 private:
     OFX::Clip* dstClip_;
     OFX::Clip* srcClip_;
-    OFX::DoubleParam *exposure_, *black_, *strength_, *halation_, *halRadius_, *grain_, *grainSize_;
+    OFX::DoubleParam *exposure_, *black_, *strength_, *contrast_, *halation_, *halRadius_, *grain_, *grainSize_;
 };
 
 class FilmFeelingFactory : public OFX::PluginFactoryHelper<FilmFeelingFactory> {
@@ -168,6 +171,7 @@ public:
             page->addChild(*d);
         };
         param(kExposure, "Exposure", "Exposure into the look, in stops.", 0.0, -4.0, 4.0);
+        param(kContrast, "Contrast", "Steepness of the tone curve around grey. 1.0 = base curve.", 1.2, 0.7, 2.0);
         param(kBlack, "Black Level", "Output level of scene black, in % of the waveform.", 4.0, 0.0, 15.0);
         param(kStrength, "Look Strength", "0 = tone curve only, 1 = full colour look.", 1.0, 0.0, 1.5);
         param(kHalation, "Halation", "Red glow around bright sources. Post only: not included in LUTs.", 0.0, 0.0, 1.0);
