@@ -85,7 +85,7 @@ static inline float compress_distance(float d, float thr = 0.75f, float lim = 1.
 static inline Vec3 soft_gamut(Vec3 c, float thr = 0.75f, float lim = 1.6f)
 {
     float ach = std::max(c.x, std::max(c.y, c.z));
-    if (ach <= 1e-6f) return {0.0f, 0.0f, 0.0f};
+    if (ach <= 1e-12f) return {0.0f, 0.0f, 0.0f};
     auto f = [&](float v) { return std::max(ach - compress_distance((ach - v) / ach, thr, lim) * ach, 0.0f); };
     return {f(c.x), f(c.y), f(c.z)};
 }
@@ -98,23 +98,44 @@ struct Params {
     float strength   = 1.0f;   // 0 = tone curve only, 1 = full colour look
 };
 
-// Tone: grey and highlight targets. Film stills: 99.5th percentile at ~80%, median ~35%.
-static const float GREY_IN   = 0.18f;  // scene grey
-static const float GREY_CODE = 0.42f;  // where scene grey lands (before the black-level pedestal)
-static const float WHITE_CODE = 0.90f; // asymptote: the brightest highlights approach, never reach, 90%
-static const float CONTRAST  = 1.35f;  // slope of the curve around grey
+// Tone: output level for each stop of exposure relative to 18% grey, in % of the waveform at
+// the default 4% black level. Shadows settle onto the black level within ~5 stops under grey
+// (deep but not crushed); highlights roll off toward ~92% and never clip.
+// Interpolated with a monotone cubic, so the curve never reverses and has no kinks.
+static const int TONE_N = 20;
+static const float TONE_STOPS[TONE_N] = {-10, -8, -7, -6, -5, -4, -3, -2, -1, 0,
+                                          1,  2,  3,  4,  5,  6,  7,  8, 10, 14};
+static const float TONE_PCT[TONE_N]   = {4.0f, 4.2f, 4.5f, 5.0f, 6.0f, 8.0f, 12.0f, 18.5f, 28.0f, 39.0f,
+                                         51.5f, 63.0f, 71.5f, 78.0f, 82.5f, 85.5f, 87.5f, 89.0f, 90.5f, 92.0f};
 
-// Per-channel filmic curve (Michaelis-Menten / Naka-Rushton). Per channel on purpose:
-// bright colours drift toward white the way film highlights do.
-static inline float tone(float x)
+// Code value (0..1) before the black-level pedestal, for scene-linear x.
+static inline float tone_code(float x)
 {
-    const float W = std::pow(WHITE_CODE, 2.4f);
-    const float g = std::pow(GREY_CODE, 2.4f);
-    const float m = GREY_IN * std::pow(W / g - 1.0f, 1.0f / CONTRAST);
-    x = std::max(x, 0.0f);
-    float xp = std::pow(x, CONTRAST);
-    return W * xp / (xp + std::pow(m, CONTRAST));
+    if (x <= 0.0f) return 0.0f;
+    const float st = std::log2(x / 0.18f);
+    auto g = [](int i) { return (TONE_PCT[i] - 4.0f) / 96.0f; };
+    if (st <= TONE_STOPS[0]) return 0.0f;
+    if (st >= TONE_STOPS[TONE_N - 1]) return g(TONE_N - 1);
+    int i = 0;
+    while (st > TONE_STOPS[i + 1]) i++;
+    // Fritsch-Carlson tangents (monotone cubic Hermite).
+    auto secant = [&](int k) { return (g(k + 1) - g(k)) / (TONE_STOPS[k + 1] - TONE_STOPS[k]); };
+    auto tangent = [&](int k) {
+        if (k == 0) return secant(0);
+        if (k == TONE_N - 1) return secant(TONE_N - 2);
+        float d0 = secant(k - 1), d1 = secant(k);
+        if (d0 * d1 <= 0.0f) return 0.0f;
+        return 2.0f / (1.0f / d0 + 1.0f / d1);   // harmonic mean keeps it monotone
+    };
+    const float h = TONE_STOPS[i + 1] - TONE_STOPS[i], t = (st - TONE_STOPS[i]) / h;
+    const float t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * g(i) + (t3 - 2 * t2 + t) * h * tangent(i) +
+           (-2 * t3 + 3 * t2) * g(i + 1) + (t3 - t2) * h * tangent(i + 1);
 }
+
+// Per channel on purpose: bright colours drift toward white the way film highlights do.
+// Returns display-linear (gamma 2.4 decoded) so the colour look can work in OkLab.
+static inline float tone(float x) { return std::pow(tone_code(x), 2.4f); }
 
 // Hue window: 1 at the centre, 0 at +-halfWidth (degrees), smooth in between.
 static inline float hue_window(float h, float centre, float halfWidth)
