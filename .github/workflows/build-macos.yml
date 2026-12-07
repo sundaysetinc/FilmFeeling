@@ -1,0 +1,43 @@
+name: Build macOS plugin
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal: Apple Silicon + Intel)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Check the plugin binary
+        run: |
+          lipo -info build/FilmFeeling.ofx.bundle/Contents/MacOS/FilmFeeling.ofx
+          nm -gU build/FilmFeeling.ofx.bundle/Contents/MacOS/FilmFeeling.ofx | grep -E "OfxGetPlugin|OfxGetNumberOfPlugins"
+
+      - name: Ad-hoc sign the bundle
+        run: codesign --force --deep --sign - build/FilmFeeling.ofx.bundle
+
+      - name: Export LUTs (colour look only)
+        run: |
+          mkdir -p dist/LUTs
+          build/make_lut dwg      "dist/LUTs/FilmFeeling_DWG-DI_to_Rec709.cube"
+          build/make_lut log3g10  "dist/LUTs/FilmFeeling_Log3G10-RWG_to_Rec709.cube"
+
+      - name: Package
+        run: |
+          ditto build/FilmFeeling.ofx.bundle dist/FilmFeeling.ofx.bundle
+          cp README.md dist/
+          ditto -c -k --keepParent dist FilmFeeling-macOS.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FilmFeeling-macOS
+          path: FilmFeeling-macOS.zip
