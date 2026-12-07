@@ -54,5 +54,20 @@ if(APPLE)
     -Wl,-exported_symbol,_OfxGetNumberOfPlugins -Wl,-exported_symbol,_OfxGetPlugin)
 endif()
 
+# Film LUTs baked by film_models/bake.py (third argument), copied into Contents/Resources.
+set(FILM_LUT_DIR "" CACHE PATH "Folder with the .fflut files for the film looks")
+if(FILM_LUT_DIR)
+  file(GLOB FILM_LUTS ${FILM_LUT_DIR}/*.fflut)
+  list(LENGTH FILM_LUTS N_FILM_LUTS)
+  if(NOT N_FILM_LUTS EQUAL 4)
+    message(FATAL_ERROR "Expected 4 .fflut files in ${FILM_LUT_DIR}, found ${N_FILM_LUTS}")
+  endif()
+  add_custom_command(TARGET FilmFeeling POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${BUNDLE_DIR}/Contents/Resources
+    COMMAND ${CMAKE_COMMAND} -E copy ${FILM_LUTS} ${BUNDLE_DIR}/Contents/Resources/)
+else()
+  message(WARNING "FILM_LUT_DIR not set: the Print and Trichrome looks will report missing data")
+endif()
+
 add_executable(make_lut tools/make_lut.cpp)
 add_executable(ff_raw tools/ff_raw.cpp)

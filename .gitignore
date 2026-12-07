@@ -4,3 +4,4 @@ dist/
 .DS_Store
 luts/
 __pycache__/
+build_luts/

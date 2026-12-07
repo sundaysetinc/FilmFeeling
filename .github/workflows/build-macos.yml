@@ -11,8 +11,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Bake film LUTs (spektrafilm Vision3 250D -> 2383, Trichrome)
+        run: |
+          python -m pip install -r film_models/requirements.txt
+          python -m pip install --no-deps "git+https://github.com/andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc"
+          cd film_models && python bake.py ../dist/LUTs/Film 65 ../build_luts
+          cp SPEKTRAFILM_LICENSE.txt README.md ../dist/LUTs/Film/
+
       - name: Configure (universal, Apple Silicon and Intel)
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DFILM_LUT_DIR="$PWD/build_luts"
 
       - name: Build
         run: cmake --build build -j
@@ -20,6 +31,7 @@ jobs:
       - name: Check the plugin binary
         run: |
           lipo -info build/FilmFeeling.ofx.bundle/Contents/MacOS/FilmFeeling.ofx
+          ls -l build/FilmFeeling.ofx.bundle/Contents/Resources/
           nm -gU build/FilmFeeling.ofx.bundle/Contents/MacOS/FilmFeeling.ofx | grep -E "OfxGetPlugin|OfxGetNumberOfPlugins"
 
       - name: Ad-hoc sign the bundle
@@ -32,17 +44,6 @@ jobs:
             build/make_lut dwg     "dist/LUTs/FilmFeeling_v3_DWG-DI_to_Rec709_contrast$c.cube"    0 4 1 $c
             build/make_lut log3g10 "dist/LUTs/FilmFeeling_v3_Log3G10-RWG_to_Rec709_contrast$c.cube" 0 4 1 $c
           done
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Bake film LUTs (spektrafilm Vision3 250D -> 2383, Trichrome)
-        run: |
-          python -m pip install -r film_models/requirements.txt
-          python -m pip install --no-deps "git+https://github.com/andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc"
-          cd film_models && python bake.py ../dist/LUTs/Film 65
-          cp SPEKTRAFILM_LICENSE.txt README.md ../dist/LUTs/Film/
 
       - name: Package
         run: |

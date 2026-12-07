@@ -24,11 +24,21 @@ class NeutralInverse:
 def soft_gamut(c, thr=0.8, lim=1.25, pw=1.2):
     ach = np.max(c, -1, keepdims=True); a = np.maximum(ach, 1e-10)
     d = (ach - c) / a
+    with np.errstate(invalid='ignore'):
+        return _soft(c, ach, a, d, thr, lim, pw)
+
+def _soft(c, ach, a, d, thr, lim, pw):
     sc = (lim - thr) / (((1 - thr) / (lim - thr)) ** -pw - 1) ** (1 / pw)
     dc = np.where(d < thr, d, thr + (d - thr) / (1 + ((d - thr) / sc) ** pw) ** (1 / pw))
     return np.where(ach > 1e-10, ach - dc * a, 0)
 
 def to709(o): return np.clip(soft_gamut(o), 0, 1) ** (1/2.4)
+
+def write_fflut(path, table, n):
+    """Binary LUT for the OFX plugin: 'FFLUT1' + 2 NUL bytes, int32 n, n^3*3 float32, red fastest."""
+    with open(path, "wb") as f:
+        f.write(b"FFLUT1\0\0"); f.write(np.int32(n).tobytes())
+        f.write(np.ascontiguousarray(table.reshape(-1, 3), dtype="<f4").tobytes())
 
 def write_cube(path, title, table, n, notes):
     with open(path,"w") as f:
@@ -42,7 +52,9 @@ NOTES = ["Film data: spektrafilm by Andrea Volpato, https://github.com/andreavol
          "(github.com/sundaysetinc/FilmFeeling) for DaVinci Wide Gamut / Intermediate input."]
 if __name__ == "__main__":
     out = sys.argv[1]; n = int(sys.argv[2]) if len(sys.argv)>2 else 65
+    plugin_dir = sys.argv[3] if len(sys.argv)>3 else None    # also write .fflut files for the plugin
     os.makedirs(out, exist_ok=True)
+    if plugin_dir: os.makedirs(plugin_dir, exist_ok=True)
     c = np.linspace(0,1,n); B,G,R = np.meshgrid(c,c,c,indexing='ij')
     code = np.stack([R,G,B],-1).reshape(-1,3)          # red fastest
     T = Trichrome(filters=((445,40),(535,40),(640,50)), gamma=0.7)
@@ -55,4 +67,8 @@ if __name__ == "__main__":
             write_cube(f"{out}/FilmFeeling_{lk}_{ik}_to_Rec709.cube", f"FilmFeeling {lk} {ik} to Rec709 g2.4", o709, n, NOTES)
             odi = lin_to_di(inv(lin))
             write_cube(f"{out}/FilmFeeling_{lk}_{ik}_to_DWG-DI.cube", f"FilmFeeling {lk} {ik} to DWG/DI (neutral-preserving)", odi, n, NOTES)
+            if plugin_dir and ik == "DWG-DI":
+                key = {"Print-250D-2383": "print", "Trichrome": "trichrome"}[lk]
+                write_fflut(f"{plugin_dir}/{key}_rec709.fflut", o709, n)
+                write_fflut(f"{plugin_dir}/{key}_dwg.fflut", odi, n)
             print("wrote", lk, ik, flush=True)
